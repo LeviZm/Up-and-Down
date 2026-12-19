@@ -15,6 +15,12 @@
 
 #include "Database.h"
 
+// CMakeLists.txt sets GOLF_DB_PATH to the full path of golf.db when building.
+// This fallback is only used if it isn't set (e.g. an editor checking this file by itself).
+#ifndef GOLF_DB_PATH
+#define GOLF_DB_PATH "golf.db"
+#endif
+
 // ---------- Input Helper Functions ----------
 
 // Remove spaces and tabs from both ends of a string
@@ -171,6 +177,7 @@ static void displayMenu() {
 
 // ---------- 1. Add options ----------
 
+// TODO: Add functions for adding products and fittings
 static void addBrand(Database& db) {
     // Name is required; phone and email may be left blank (stored as NULL)
     Value name = askText("Brand name: ", true);
@@ -212,6 +219,7 @@ static void addOption(Database& db) {
 }
 
 // ---------- 2. Update Options ----------
+
 static void updateProductPrice(Database& db) {
     int id = askInt("Product ID: ");
     std::string price = askPrice("New price: ");
@@ -242,7 +250,7 @@ static void updateOption(Database& db) {
 }
 
 // ---------- 3. Delete Options ----------
-
+// TODO: Add options for deleting several other things from the DB like products
 static void deleteBrand(Database& db) {
     int id = askInt("Brand ID to delete: ");
     if (!confirm("Delete brand " + std::to_string(id) + "?")) {
@@ -360,7 +368,7 @@ static void reportOption(Database& db) {
 int main() {
     try {
         // Open the database and begin the interactive loop
-        Database db("golf.db");
+        Database db(GOLF_DB_PATH);  // full path to golf.db, set in CMakeLists.txt
         bool running = true;
         while (running) {
             displayMenu();
