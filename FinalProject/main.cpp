@@ -16,6 +16,7 @@
 #include "Database.h"
 
 // ---------- Input Helper Functions ----------
+
 // Remove spaces and tabs from both ends of a string
 std::string trim(const std::string& text) {
     const std::string blanks = " \t";
@@ -157,6 +158,7 @@ void printTable(const std::vector<std::string>& headers, const std::vector<Row>&
 }
 
 // ---------- Primary functions for main ----------
+
 void displayMenu() {
     std::cout << "\nUp and Down Golf Menu:\n"
     << "1. Add to database\n"
@@ -167,25 +169,193 @@ void displayMenu() {
     << "6. Quit (Exit program)\n";
 }
 
+// ---------- 1. Add options ----------
 
+void addBrand(Database& db) {
+    // Name is required; phone and email may be left blank (stored as NULL)
+    Value name = askText("Brand name: ", true);
+    Value phone = askText("Phone (optional): ", false);
+    Value email = askText("Email (optional): ", false);
+    db.execute("INSERT INTO BRAND (NAME, PHONE, EMAIL) VALUES (?, ?, ?)", {name, phone, email});
+    std::cout << "Brand added with ID " << db.lastInsertId() << ".\n";
+}
+
+void addCustomer(Database& db) {
+    Value name = askText("Customer name: ", true);
+    Value phone;
+    Value email;
+    // The table requires a phone number or an email address, so ask until we have one
+    do {
+        phone = askText("Phone (optional if you give an email): ", false);
+        email = askText("Email (optional if you give a phone): ", false);
+        if (!phone && !email) {
+            std::cout << "A customer needs a phone number or an email address.\n";
+        }
+    } while (!phone && !email);
+    db.execute("INSERT INTO CUSTOMER (NAME, PHONE, EMAIL) VALUES (?, ?, ?)", {name, phone, email});
+    std::cout << "Customer added with ID " << db.lastInsertId() << ".\n";
+}
+
+// Add Option for the menu
 void addOption(Database& db) {
-
+    std::cout << "\nAdd to which table?\n"
+              << "1. Brand\n"
+              << "2. Customer\n"
+              << "3. Back\n";
+    int choice = askInt("Choice: ");
+    switch (choice) {
+        case 1: addBrand(db); break;
+        case 2: addCustomer(db); break;
+        case 3: break;
+        default: std::cout << "Please make a valid choice (1-3).\n";
+    }
 }
 
+// ---------- 2. Update Options ----------
+
+void updateProductPrice(Database& db) {
+    int id = askInt("Product ID: ");
+    std::string price = askPrice("New price: ");
+    // execute returns how many rows changed, so 0 means no product had that ID
+    int changed = db.execute("UPDATE PRODUCT SET PRICE = ? WHERE PRODUCT_ID = ?",
+                             {price, std::to_string(id)});
+    std::cout << (changed > 0 ? "Price updated.\n" : "No product has that ID.\n");
+}
+
+void updatePartQuantity(Database& db) {
+    int id = askInt("Part ID: ");
+    int quantity = askCount("New quantity: ");
+    int changed = db.execute("UPDATE PART SET QUANTITY = ? WHERE PART_ID = ?",
+                             {std::to_string(quantity), std::to_string(id)});
+    std::cout << (changed > 0 ? "Quantity updated.\n" : "No part has that ID.\n");
+}
+
+// Update option for the menu
 void updateOption(Database& db) {
-
+    std::cout << "\nUpdate which table?\n1. Product (price)\n2. Part (quantity)\n3. Back\n";
+    int choice = askInt("Choice: ");
+    switch (choice) {
+        case 1: updateProductPrice(db); break;
+        case 2: updatePartQuantity(db); break;
+        case 3: break;
+        default: std::cout << "Please make a valid choice (1-3).\n";
+    }
 }
 
+// ---------- 3. Delete Options ----------
+
+void deleteBrand(Database& db) {
+    int id = askInt("Brand ID to delete: ");
+    if (!confirm("Delete brand " + std::to_string(id) + "?")) {
+        std::cout << "Cancelled.\n";
+        return;
+    }
+    try {
+        int changed = db.execute("DELETE FROM BRAND WHERE BRAND_ID = ?", {std::to_string(id)});
+        std::cout << (changed > 0 ? "Brand deleted.\n" : "No brand has that ID.\n");
+    } catch (const std::exception&) {
+        // Foreign keys are on, so a brand that still has products cannot be deleted
+        throw std::runtime_error("That brand still has products. Nothing was deleted.");
+    }
+}
+
+// Delete option for the menu
 void deleteOption(Database& db) {
-
+    std::cout << "\nDelete from which table?\n1. Brand\n2. Back\n";
+    int choice = askInt("Choice: ");
+    switch (choice) {
+        case 1: deleteBrand(db); break;
+        case 2: break;
+        default: std::cout << "Please make a valid choice (1-2).\n";
+    }
 }
 
+// ---------- 4. Transaction Options ----------
+
+// TODO: Change this option to a menu option and create separate repairOption,
+// saleOption, and fittingOption
 void transactionOption(Database& db) {
+    // Collect all input first, so the transaction is never open while the user types
+    int productId = askInt("Product ID being sold: ");
+    Value customerId = askOptionalInt("Customer ID (leave blank for a walk-in): ");
+    Value payment = askText("Payment method (Cash, Credit Card, Debit Card): ", true);
 
+    db.begin();
+    try {
+        // Step 1: look up the price, which becomes the sale total
+        std::vector<Row> found = db.query("SELECT PRICE FROM PRODUCT WHERE PRODUCT_ID = ?",
+                                          {std::to_string(productId)});
+        if (found.empty()) {
+            throw std::runtime_error("No product has that ID.");
+        }
+        std::string price = *found[0][0];
+
+        // Step 2: create the sale record
+        db.execute("INSERT INTO SALE (TOTAL, DATE_TIME, PAYMENT_METHOD, CUSTOMER_ID) "
+                   "VALUES (?, datetime('now', 'localtime'), ?, ?)",
+                   {price, payment, customerId});
+        std::string saleId = std::to_string(db.lastInsertId());
+
+        // Step 3: link the product to the sale
+        db.execute("INSERT INTO SALE_PRODUCT (SALE_ID, PRODUCT_ID) VALUES (?, ?)",
+                   {saleId, std::to_string(productId)});
+
+        // Step 4: remove one from stock. The table refuses to go below 0,
+        // so selling an out-of-stock product fails here and undoes steps 2 and 3.
+        db.execute("UPDATE PRODUCT SET QUANTITY_IN_STOCK = QUANTITY_IN_STOCK - 1 "
+                   "WHERE PRODUCT_ID = ?",
+                   {std::to_string(productId)});
+
+        // Everything worked, so save all of it at once
+        db.commit();
+        std::cout << "Sale " << saleId << " recorded. Total: $" << price << '\n';
+    } catch (const std::exception& e) {
+        // Something failed, so undo every change made since begin()
+        try {
+            db.rollback();
+        } catch (const std::exception&) {
+            // SQLite may already have undone it; nothing more to do
+        }
+        std::cout << "Sale cancelled; nothing was saved. Reason: " << e.what() << '\n';
+    }
 }
 
-void reportOption(Database& db) {
+// ---------- 5. Reports ----------
+void salesReport(Database& db) {
+    // LEFT JOIN keeps walk-in sales, which have no customer
+    std::vector<Row> rows = db.query(
+        "SELECT SALE.SALE_ID, SALE.DATE_TIME, COALESCE(CUSTOMER.NAME, 'Walk-in'), "
+        "       PRODUCT.NAME, PRODUCT.PRICE "
+        "FROM SALE "
+        "JOIN SALE_PRODUCT ON SALE.SALE_ID = SALE_PRODUCT.SALE_ID "
+        "JOIN PRODUCT ON SALE_PRODUCT.PRODUCT_ID = PRODUCT.PRODUCT_ID "
+        "LEFT JOIN CUSTOMER ON SALE.CUSTOMER_ID = CUSTOMER.CUSTOMER_ID "
+        "ORDER BY SALE.SALE_ID");
+    printTable({"Sale", "Date", "Customer", "Product", "Price"}, rows);
+}
 
+void productsByBrandReport(Database& db) {
+    std::vector<Row> rows = db.query(
+        "SELECT PRODUCT.PRODUCT_ID, PRODUCT.NAME, BRAND.NAME, PRODUCT.PRICE, "
+        "       PRODUCT.QUANTITY_IN_STOCK "
+        "FROM PRODUCT "
+        "JOIN BRAND ON PRODUCT.BRAND_ID = BRAND.BRAND_ID "
+        "ORDER BY BRAND.NAME, PRODUCT.NAME");
+    printTable({"ID", "Product", "Brand", "Price", "In stock"}, rows);
+}
+
+// Report option for the menu
+void reportOption(Database& db) {
+    std::cout << "\nWhich report?\n"
+              << "1. Sales (sale, customer, product)\n"
+              << "2. Products by brand\n3. Back\n";
+    int choice = askInt("Choice: ");
+    switch (choice) {
+        case 1: salesReport(db); break;
+        case 2: productsByBrandReport(db); break;
+        case 3: break;
+        default: std::cout << "Please make a valid choice (1-3).\n";
+    }
 }
 
 int main() {
@@ -204,7 +374,7 @@ int main() {
                     case 4: transactionOption(db); break;
                     case 5: reportOption(db); break;
                     case 6: running = false; break;
-                    default: std::cout << "Please make a valid option choice (1-6)\n";
+                    default: std::cout << "Please make a valid choice (1-6).\n";
                 }
             }
             // Failed option displays error message and returns to menu
