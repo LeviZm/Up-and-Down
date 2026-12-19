@@ -1,0 +1,32 @@
+# ---- JetBrains IDEs (CLion) ----
+.idea/
+*.iml
+
+# ---- CMake build output (CLion's build folders) ----
+cmake-build-*/
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeUserPresets.json
+
+# ---- Visual Studio Code ----
+.vscode/
+*.code-workspace
+
+# ---- Visual Studio ----
+.vs/
+*.user
+*.suo
+
+# ---- Compiled output ----
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+
+# ---- Windows / Office junk ----
+Thumbs.db
+desktop.ini
+~$*

@@ -159,7 +159,7 @@ void printTable(const std::vector<std::string>& headers, const std::vector<Row>&
 
 // ---------- Primary functions for main ----------
 
-void displayMenu() {
+static void displayMenu() {
     std::cout << "\nUp and Down Golf Menu:\n"
     << "1. Add to database\n"
     << "2. Update database\n"
@@ -171,7 +171,7 @@ void displayMenu() {
 
 // ---------- 1. Add options ----------
 
-void addBrand(Database& db) {
+static void addBrand(Database& db) {
     // Name is required; phone and email may be left blank (stored as NULL)
     Value name = askText("Brand name: ", true);
     Value phone = askText("Phone (optional): ", false);
@@ -180,7 +180,7 @@ void addBrand(Database& db) {
     std::cout << "Brand added with ID " << db.lastInsertId() << ".\n";
 }
 
-void addCustomer(Database& db) {
+static void addCustomer(Database& db) {
     Value name = askText("Customer name: ", true);
     Value phone;
     Value email;
@@ -197,7 +197,7 @@ void addCustomer(Database& db) {
 }
 
 // Add Option for the menu
-void addOption(Database& db) {
+static void addOption(Database& db) {
     std::cout << "\nAdd to which table?\n"
               << "1. Brand\n"
               << "2. Customer\n"
@@ -212,8 +212,7 @@ void addOption(Database& db) {
 }
 
 // ---------- 2. Update Options ----------
-
-void updateProductPrice(Database& db) {
+static void updateProductPrice(Database& db) {
     int id = askInt("Product ID: ");
     std::string price = askPrice("New price: ");
     // execute returns how many rows changed, so 0 means no product had that ID
@@ -222,7 +221,7 @@ void updateProductPrice(Database& db) {
     std::cout << (changed > 0 ? "Price updated.\n" : "No product has that ID.\n");
 }
 
-void updatePartQuantity(Database& db) {
+static void updatePartQuantity(Database& db) {
     int id = askInt("Part ID: ");
     int quantity = askCount("New quantity: ");
     int changed = db.execute("UPDATE PART SET QUANTITY = ? WHERE PART_ID = ?",
@@ -231,7 +230,7 @@ void updatePartQuantity(Database& db) {
 }
 
 // Update option for the menu
-void updateOption(Database& db) {
+static void updateOption(Database& db) {
     std::cout << "\nUpdate which table?\n1. Product (price)\n2. Part (quantity)\n3. Back\n";
     int choice = askInt("Choice: ");
     switch (choice) {
@@ -244,7 +243,7 @@ void updateOption(Database& db) {
 
 // ---------- 3. Delete Options ----------
 
-void deleteBrand(Database& db) {
+static void deleteBrand(Database& db) {
     int id = askInt("Brand ID to delete: ");
     if (!confirm("Delete brand " + std::to_string(id) + "?")) {
         std::cout << "Cancelled.\n";
@@ -260,7 +259,7 @@ void deleteBrand(Database& db) {
 }
 
 // Delete option for the menu
-void deleteOption(Database& db) {
+static void deleteOption(Database& db) {
     std::cout << "\nDelete from which table?\n1. Brand\n2. Back\n";
     int choice = askInt("Choice: ");
     switch (choice) {
@@ -274,7 +273,7 @@ void deleteOption(Database& db) {
 
 // TODO: Change this option to a menu option and create separate repairOption,
 // saleOption, and fittingOption
-void transactionOption(Database& db) {
+static void transactionOption(Database& db) {
     // Collect all input first, so the transaction is never open while the user types
     int productId = askInt("Product ID being sold: ");
     Value customerId = askOptionalInt("Customer ID (leave blank for a walk-in): ");
@@ -321,7 +320,7 @@ void transactionOption(Database& db) {
 }
 
 // ---------- 5. Reports ----------
-void salesReport(Database& db) {
+static void salesReport(Database& db) {
     // LEFT JOIN keeps walk-in sales, which have no customer
     std::vector<Row> rows = db.query(
         "SELECT SALE.SALE_ID, SALE.DATE_TIME, COALESCE(CUSTOMER.NAME, 'Walk-in'), "
@@ -334,7 +333,7 @@ void salesReport(Database& db) {
     printTable({"Sale", "Date", "Customer", "Product", "Price"}, rows);
 }
 
-void productsByBrandReport(Database& db) {
+static void productsByBrandReport(Database& db) {
     std::vector<Row> rows = db.query(
         "SELECT PRODUCT.PRODUCT_ID, PRODUCT.NAME, BRAND.NAME, PRODUCT.PRICE, "
         "       PRODUCT.QUANTITY_IN_STOCK "
@@ -345,7 +344,7 @@ void productsByBrandReport(Database& db) {
 }
 
 // Report option for the menu
-void reportOption(Database& db) {
+static void reportOption(Database& db) {
     std::cout << "\nWhich report?\n"
               << "1. Sales (sale, customer, product)\n"
               << "2. Products by brand\n3. Back\n";
